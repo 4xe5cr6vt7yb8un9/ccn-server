@@ -1,6 +1,7 @@
 import json
 import socketserver
 import threading
+from datetime import datetime
 from pathlib import Path
 
 from db_manager import databaseManager
@@ -8,8 +9,10 @@ from db_manager import databaseManager
 clients: dict = {}
 clients_lock: threading.Lock = threading.Lock()
 
+
 def log(message):
     print(f"==>\t{message}")
+
 
 class requestHandler(socketserver.StreamRequestHandler):
     def setup(self):
@@ -38,7 +41,7 @@ class requestHandler(socketserver.StreamRequestHandler):
         action = data["action"]
         if action == "identify":
             self.identify_user(data)
-            log("Identity received.")
+            log(f"Identity received for: {data['username']}, ID {data['user_id']}.")
         elif action == "history_sync":
             self.history_sync(data)
         elif action == "message":
@@ -51,44 +54,48 @@ class requestHandler(socketserver.StreamRequestHandler):
             raise ValueError(f"Unknown action: '{action}'.")
 
     def identify_user(self, data):
-        # save who this isf
+        # save who this is
         self.user_id = data["user_id"]
         self.username = data["username"]
         self.display_name = data["display_name"]
         with clients_lock:
             clients[self.user_id] = self
 
-        # mark as online in the backend
+        self.db_man.insert_user(
+            self.user_id,
+            self.username,
+            self.display_name,
+            datetime.now().isoformat(),
+        )
         self.db_man.set_online(self.user_id)
 
-
     def history_sync(self, data):
-        all_messages = self.db_man.get_all_messages(self.user_id)   # retrieve all messages for a given user
-        for message in all_messages:    # reply to user's socket with each message individually
+        all_messages = self.db_man.get_all_messages(self.user_id)
+        for message in all_messages:  # reply to user's socket with each message individually
             with self.socket_lock:
                 self.wfile.write((json.dumps(message) + "\n").encode())
-    
+
     def send_message(self, data):
         message_id = data["message_id"]
         content = data["content"]
-        receiver_id = data["receiver_id"]
+        recipient_id = data["recipient_id"]
         timestamp = data["timestamp"]
-        self.db_man.insert_message(message_id, self.user_id, receiver_id, content, timestamp)
+        self.db_man.insert_message(message_id, self.user_id, recipient_id, content, timestamp)
 
         with clients_lock:
-            receiver = clients[receiver_id] 
-            if receiver is None:  
+            recipient = clients[recipient_id]
+            if recipient is None:
                 return  # if not online, then exit. message was already stored
 
-        # build & send message to receiver
-        with receiver.socket_lock:
+        # build & send message to recipient
+        with recipient.socket_lock:
             try:
                 package: dict = data
                 package["action"] = "message"
                 package["timestamp"] = timestamp
                 package["sender_id"] = self.user_id
-                receiver.wfile.write((json.dumps(package) + "\n").encode())
-            
+                recipient.wfile.write((json.dumps(package) + "\n").encode())
+
             except OSError:
                 log("OS Error when sending messages.")
 
@@ -108,7 +115,8 @@ class serverManager:
     def start_server(self):
         # init server socket to receive messages
         with socketserver.TCPServer((self.host, self.port), requestHandler) as self.server:
-            self.server.allow_reuse_address = True  # faster debugging with shortened "port in use already" delay
+            self.server.allow_reuse_address = (
+                True  # faster debugging with shortened "port in use already" delay
+            )
             log(f"Server started. Listening on {self.host}:{self.port}")
             self.server.serve_forever()
-

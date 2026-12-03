@@ -4,6 +4,5 @@ users_t (
     username TEXT UNIQUE NOT NULL,
     display_name TEXT NOT NULL,
     is_online INTEGER DEFAULT 0,
-    time_updated TEXT,
-    time_created TEXT
+    timestamp TEXT
     )

@@ -5,6 +5,7 @@ from pathlib import Path
 class databaseManager:
     def __init__(self, path):
         self.conn = sqlite3.connect(path)
+        self.conn.row_factory = sqlite3.Row
 
         # SQL files - table schema, queries, inserts, etc.
         self.sql_dir = Path(__file__).parent.parent / "sql"
@@ -13,6 +14,7 @@ class databaseManager:
             (self.sql_dir / "create_messages_t.sql").read_text().replace("\n", " ")
         )
 
+        self.insert_user_sql = (self.sql_dir / "insert_user.sql").read_text().replace("\n", " ")
         self.insert_message_sql = (
             (self.sql_dir / "insert_message.sql").read_text().replace("\n", " ")
         )
@@ -29,15 +31,17 @@ class databaseManager:
         cursor.execute(self.create_messages_t)
         cursor.close()
 
-    def insert_message(self, message_id, sender_id, receiver_id, content, timestamp):
-        cursor = self.conn.cursor()
-        cursor.execute(
-            self.insert_message_sql,
-            (message_id, sender_id, receiver_id, content, timestamp),
-        )
-        # cursor.commit()
-        cursor.close()
+    def insert_user(self, user_id, username, display_name, timestamp):
+        with self.conn:
+            self.conn.execute(self.insert_user_sql, (user_id, username, display_name, timestamp))
 
+    def insert_message(self, message_id, sender_id, recipient_id, content, timestamp):
+        with self.conn:
+            self.conn.execute(
+            self.insert_message_sql,
+            (message_id, sender_id, recipient_id, content, timestamp),
+        )
+        
     def get_all_messages(self, user_id):
         cursor = self.conn.cursor()
         cursor.execute(self.get_all_messages_sql, (user_id,))
@@ -59,5 +63,5 @@ class databaseManager:
     def set_offline(self, user_id):
         cursor = self.conn.cursor()
         cursor.execute("UPDATE users_t SET is_online = 0 WHERE user_id = ?", (user_id,))
-        # cursor.commit()
+        # cursor.commit() 
         cursor.close()
