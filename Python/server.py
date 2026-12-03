@@ -1,10 +1,96 @@
 import json
-import socket
+import socketserver
 import threading
-import time
 from pathlib import Path
 
 from db_manager import databaseManager
+
+clients: dict = {}
+clients_lock: threading.Lock = threading.Lock()
+
+def log(message):
+    print(f"==>\t{message}")
+
+class requestHandler(socketserver.StreamRequestHandler):
+    def setup(self):
+        super().setup()
+        self.user_id = None
+        self.db_man = databaseManager(Path(__file__).parent.parent / "data" / "app.db")
+        self.socket_lock = threading.Lock()
+
+    def handle(self):
+        try:
+            for line in self.rfile:
+                data = json.loads(line)
+                print(f"Received: {data}")
+                self.route_data(data)
+        except ConnectionResetError:
+            log(f"Client {self.client_address} disconnected abruptly.")
+
+    def finish(self):
+        self.db_man.set_offline(self.user_id)
+        with clients_lock:
+            if self in clients:
+                clients.pop(self.user_id)
+        super().finish()
+
+    def route_data(self, data):
+        action = data["action"]
+        if action == "identify":
+            self.identify_user(data)
+            log("Identity received.")
+        elif action == "history_sync":
+            self.history_sync(data)
+        elif action == "message":
+            self.send_message(data)
+        elif action == "query_user":
+            # WIP
+            log("querying user")
+        else:
+            log("action not recognized!")
+            raise ValueError(f"Unknown action: '{action}'.")
+
+    def identify_user(self, data):
+        # save who this isf
+        self.user_id = data["user_id"]
+        self.username = data["username"]
+        self.display_name = data["display_name"]
+        with clients_lock:
+            clients[self.user_id] = self
+
+        # mark as online in the backend
+        self.db_man.set_online(self.user_id)
+
+
+    def history_sync(self, data):
+        all_messages = self.db_man.get_all_messages(self.user_id)   # retrieve all messages for a given user
+        for message in all_messages:    # reply to user's socket with each message individually
+            with self.socket_lock:
+                self.wfile.write((json.dumps(message) + "\n").encode())
+    
+    def send_message(self, data):
+        message_id = data["message_id"]
+        content = data["content"]
+        receiver_id = data["receiver_id"]
+        timestamp = data["timestamp"]
+        self.db_man.insert_message(message_id, self.user_id, receiver_id, content, timestamp)
+
+        with clients_lock:
+            receiver = clients[receiver_id] 
+            if receiver is None:  
+                return  # if not online, then exit. message was already stored
+
+        # build & send message to receiver
+        with receiver.socket_lock:
+            try:
+                package: dict = data
+                package["action"] = "message"
+                package["timestamp"] = timestamp
+                package["sender_id"] = self.user_id
+                receiver.wfile.write((json.dumps(package) + "\n").encode())
+            
+            except OSError:
+                log("OS Error when sending messages.")
 
 
 class serverManager:
@@ -12,57 +98,17 @@ class serverManager:
         # network stuff
         self.host = host
         self.port = port
-        self.client_sockets = set()
-        self.conn = socket.socket()
-
-        self.conn.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-        self.conn.bind((host, port))
-        self.conn.listen()
-        print(f"Listening on {self.host}:{self.port}")
 
         # database stuff
-        self.db_path = Path(__file__).parent / "data" / "app.db"
+        self.db_path = Path(__file__).parent.parent / "data" / "app.db"
+        self.db_manager = databaseManager(self.db_path)
+        self.db_manager.create_tables()
+        log("Finished server initializations. Ready for start-up.")
 
-    def accept_client(self):
-        client_socket, client_address = self.conn.accept()
-        self.client_sockets.add(client_socket)
+    def start_server(self):
+        # init server socket to receive messages
+        with socketserver.TCPServer((self.host, self.port), requestHandler) as self.server:
+            self.server.allow_reuse_address = True  # faster debugging with shortened "port in use already" delay
+            log(f"Server started. Listening on {self.host}:{self.port}")
+            self.server.serve_forever()
 
-        c_thread = threading.Thread(target=self.listener, args=(client_socket,))
-        c_thread.daemon = True
-        c_thread.start()
-
-        print(f"{client_address} Connected")
-
-    def listener(self, client_socket):
-        db_man = databaseManager(self.db_path)
-        metadata = {}
-        handshake = True
-
-        while True:
-            try:
-                message = client_socket.recv(1024).decode()
-                time_sent = int(time.time() * 1000)
-                if handshake:
-                    metadata = self.parse_message(message)
-                    handshake = False
-                else:
-                    db_man.insert_message(self.parse_message(message), sender_id, time_sent)
-
-            except Exception as e:
-                print(f"Error: {e}")
-                self.client_sockets.remove(client_socket)
-                break
-
-            else:
-                message = message.replace("<SEP>", ": ")
-
-            for sock in self.client_sockets:
-                sock.sendall(message.encode())
-
-    # def parse_hello(self, message):
-    #     foo = json.load(message)
-    #     return foo
-
-    def parse_message(self, message):
-        foo = json.load(message)
-        return message

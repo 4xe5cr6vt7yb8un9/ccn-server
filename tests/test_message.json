@@ -1,4 +1,5 @@
 {
-    "receiver_id":2,
+    "action": "message",
+    "receiver_id": "2",
     "content": "this is our rock sauce, it's like a zip sauce"
 }
