@@ -4,7 +4,7 @@ import threading
 from datetime import datetime
 from pathlib import Path
 
-from ccn_server.db_manager import databaseManager
+from db_manager import databaseManager
 
 clients: dict = {}
 clients_lock: threading.Lock = threading.Lock()
@@ -19,7 +19,7 @@ class requestHandler(socketserver.StreamRequestHandler):
     def setup(self):
         super().setup()
         self.user_id = None
-        self.db_man = databaseManager(Path(__file__).parent.parent / "data" / "app.db")
+        self.db_man = databaseManager(Path(__file__).parent.parent.parent / "data" / "app.db")
         self.socket_lock = threading.Lock()
 
     def handle(self):
@@ -34,8 +34,7 @@ class requestHandler(socketserver.StreamRequestHandler):
     def finish(self):
         self.offline()
         with clients_lock:
-            if self in clients:
-                clients.pop(self.user_id)
+            clients.pop(self.user_id)
         super().finish()
 
     ## CUSTOM FUNCTIONS
@@ -72,23 +71,23 @@ class requestHandler(socketserver.StreamRequestHandler):
     def online(self):  # set self online and broadcast to all clients
         self.db_man.set_online(self.user_id)
         with clients_lock:
-            clients_copy = clients
+            clients_copy = clients.copy()
         clients_copy.pop(self.user_id)
         status_packet = {"user_id": self.user_id, "is_online": 1}
 
         for client in clients_copy:
-            with client.socket_lock:
+            with clients_copy[client].socket_lock:
                 client.wfile.write((json.dumps(status_packet) + "\n").encode())
 
     def offline(self):  # set self online and broadcast to all clients
         self.db_man.set_offline(self.user_id)
         with clients_lock:
-            clients_copy = clients
+            clients_copy = clients.copy()
         clients_copy.pop(self.user_id)
 
         status_packet = {"user_id": self.user_id, "is_online": 0}
         for client in clients_copy:
-            with client.socket_lock:
+            with clients_copy[client].socket_lock:
                 client.wfile.write((json.dumps(status_packet) + "\n").encode())
 
     def query_user(self, data):
@@ -96,11 +95,14 @@ class requestHandler(socketserver.StreamRequestHandler):
         username = data.get("username")
         queried_user = self.db_man.query_user(username)
 
-        queried_user_response = {}
+        queried_user_response = dict(queried_user)
+        queried_user_response.pop("timestamp")
+        queried_user_response["action"] = "query_user_response"
         queried_user_response["query_id"] = query_id
-        queried_user_response["exists"] = 1
-        queried_user_response["user_id"] = queried_user["user_id"]
-
+        if queried_user:
+            queried_user_response["exists"] = 1
+        else:
+            queried_user_response["exists"] = 0
         with self.socket_lock:
             self.wfile.write((json.dumps(queried_user_response) + "\n").encode())
 

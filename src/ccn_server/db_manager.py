@@ -8,7 +8,7 @@ class databaseManager:
         self.conn.row_factory = sqlite3.Row
 
         # SQL files - table schema, queries, inserts, etc.
-        self.sql_dir = Path(__file__).parent.parent / "sql"
+        self.sql_dir = Path(__file__).parent.parent.parent / "sql"
         self.create_users_t = (self.sql_dir / "create_users_t.sql").read_text().replace("\n", " ")
         self.create_messages_t = (
             (self.sql_dir / "create_messages_t.sql").read_text().replace("\n", " ")

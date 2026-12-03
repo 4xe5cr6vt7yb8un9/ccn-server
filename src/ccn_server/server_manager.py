@@ -1,8 +1,8 @@
 import socketserver
 from pathlib import Path
 
-from ccn_server.db_manager import databaseManager
-from ccn_server.request_handler import logg, requestHandler
+from db_manager import databaseManager
+from request_handler import logg, requestHandler
 
 
 class serverManager:
@@ -12,7 +12,7 @@ class serverManager:
         self.port = port
 
         # database stuff
-        self.db_path = Path(__file__).parent.parent / "data" / "app.db"
+        self.db_path = Path(__file__).parent.parent.parent / "data" / "app.db"
         self.db_manager = databaseManager(self.db_path)
         self.db_manager.create_tables()
         logg("Finished server initializations. Ready for start-up.")

@@ -5,7 +5,7 @@
             "name": "Main",
             "type": "debugpy",
             "request": "launch",
-            "program": "Python/main.py",
+            "program": "src/ccn_server/__init__.py",
             "console": "integratedTerminal"
         }
     ]
