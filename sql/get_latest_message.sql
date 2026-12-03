@@ -1,5 +1,6 @@
 SELECT *
 FROM messages_t
-WHERE user_id = ?
+WHERE sender_id = ?
+OR recipient_id = ?
 ORDER BY timestamp DESC
 LIMIT 1

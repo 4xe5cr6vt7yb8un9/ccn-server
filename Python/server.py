@@ -42,8 +42,7 @@ class requestHandler(socketserver.StreamRequestHandler):
         if action == "identify":
             self.identify_user(data)
             log(f"Identity received for: {data['username']}, ID {data['user_id']}.")
-        elif action == "history_sync":
-            self.history_sync(data)
+            self.history_sync()
         elif action == "message":
             self.send_message(data)
         elif action == "query_user":
@@ -69,11 +68,29 @@ class requestHandler(socketserver.StreamRequestHandler):
         )
         self.db_man.set_online(self.user_id)
 
-    def history_sync(self, data):
+    def history_sync(self):
         all_messages = self.db_man.get_all_messages(self.user_id)
+        if not all_messages:
+            return
         for message in all_messages:  # reply to user's socket with each message individually
+            # append each message into larger dict
+            # format dict with json dumps
+            # send one package with all messages
+            
             with self.socket_lock:
                 self.wfile.write((json.dumps(message) + "\n").encode())
+    
+    def query_user(self, data):
+        query_id = data.get("query_id")
+        username = data.get("username")
+        queried_user = self.db_man.query_user(username)
+
+        queried_user_response = {}
+        queried_user_response["query_id"] = query_id
+        queried_user_response["exists"] = 1
+        queried_user_response["user_id"] = queried_user["user_id"]
+
+
 
     def send_message(self, data):
         message_id = data["message_id"]
@@ -115,8 +132,7 @@ class serverManager:
     def start_server(self):
         # init server socket to receive messages
         with socketserver.TCPServer((self.host, self.port), requestHandler) as self.server:
-            self.server.allow_reuse_address = (
-                True  # faster debugging with shortened "port in use already" delay
-            )
+            self.server.allow_reuse_address = True  # shortens "port in use" delay/error
+            
             log(f"Server started. Listening on {self.host}:{self.port}")
             self.server.serve_forever()
