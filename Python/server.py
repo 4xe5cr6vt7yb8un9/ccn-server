@@ -79,7 +79,7 @@ class requestHandler(socketserver.StreamRequestHandler):
         message_id = data["message_id"]
         content = data["content"]
         recipient_id = data["recipient_id"]
-        timestamp = data["timestamp"]
+        timestamp = datetime.now().isoformat()
         self.db_man.insert_message(message_id, self.user_id, recipient_id, content, timestamp)
 
         with clients_lock:

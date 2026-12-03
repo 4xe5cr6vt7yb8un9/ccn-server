@@ -1,9 +1,9 @@
 INSERT INTO
 messages_t (
-    message_id TEXT,
-    sender_id INTEGER,
-    recipient_id INTEGER,
-    content TEXT,
-    timestamp TEXT
+    message_id,
+    sender_id,
+    recipient_id,
+    content,
+    timestamp
     )
 VALUES (?, ?, ?, ?, ?)

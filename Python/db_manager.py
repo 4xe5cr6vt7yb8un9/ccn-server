@@ -43,25 +43,16 @@ class databaseManager:
         )
         
     def get_all_messages(self, user_id):
-        cursor = self.conn.cursor()
-        cursor.execute(self.get_all_messages_sql, (user_id,))
-        all_messages = cursor.fetchall()
-        return all_messages
+        return self.conn.execute(self.get_all_messages_sql, (user_id))
 
     def get_latest_message(self, user_id):
-        cursor = self.conn.cursor()
-        cursor.execute(self.get_latest_message_sql, (user_id,))
-        latest_message = cursor.fetchall()
-        return latest_message
+        return self.conn.execute(self.get_latest_message_sql, (user_id,)).fetchall()
 
     def set_online(self, user_id):
-        cursor = self.conn.cursor()
-        cursor.execute("UPDATE users_t SET is_online = 1 WHERE user_id = ?", (user_id,))
-        # cursor.commit()
-        cursor.close()
+        with self.conn:
+            self.conn.execute("UPDATE users_t SET is_online = 1 WHERE user_id = ?", (user_id,))
 
     def set_offline(self, user_id):
-        cursor = self.conn.cursor()
-        cursor.execute("UPDATE users_t SET is_online = 0 WHERE user_id = ?", (user_id,))
-        # cursor.commit() 
-        cursor.close()
+        with self.conn:
+            self.conn.execute("UPDATE users_t SET is_online = 0 WHERE user_id = ?", (user_id,))
+
