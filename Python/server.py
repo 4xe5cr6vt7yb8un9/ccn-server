@@ -59,14 +59,23 @@ class requestHandler(socketserver.StreamRequestHandler):
         self.display_name = data["display_name"]
         with clients_lock:
             clients[self.user_id] = self
-
         self.db_man.insert_user(
             self.user_id,
             self.username,
             self.display_name,
             datetime.now().isoformat(),
         )
+        
+        # set self online and broadcast to all clients
         self.db_man.set_online(self.user_id)
+        with clients_lock:
+            clients_copy = clients
+        clients_copy.pop(self.user_id)
+        status_packet = {"user_id":self.user_id, "is_online":1}
+
+        for client in clients_copy:
+            with client.socket_lock:
+                client.wfile.write((json.dumps(status_packet) + "\n").encode())
 
     def history_sync(self):
         all_messages = self.db_man.get_all_messages(self.user_id)
@@ -131,7 +140,7 @@ class serverManager:
 
     def start_server(self):
         # init server socket to receive messages
-        with socketserver.TCPServer((self.host, self.port), requestHandler) as self.server:
+        with socketserver.ThreadingTCPServer((self.host, self.port), requestHandler) as self.server:
             self.server.allow_reuse_address = True  # shortens "port in use" delay/error
             
             log(f"Server started. Listening on {self.host}:{self.port}")
