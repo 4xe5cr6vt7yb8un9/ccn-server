@@ -36,8 +36,16 @@ class databaseManager:
         with self.conn:
             self.conn.execute(self.insert_user_sql, (user_id, username, display_name, timestamp))
 
+    def set_online(self, user_id):
+        with self.conn:
+            self.conn.execute("UPDATE users_t SET is_online = 1 WHERE user_id = ?", (user_id,))
+
+    def set_offline(self, user_id):
+        with self.conn:
+            self.conn.execute("UPDATE users_t SET is_online = 0 WHERE user_id = ?", (user_id,))
+
     def query_user(self, username):
-        return self.conn.execute(self.query_user_sql, (username,)).fetchall()
+        return self.conn.execute(self.query_user_sql, (username,)).fetchone()
 
     def insert_message(self, message_id, sender_id, recipient_id, content, timestamp):
         with self.conn:
@@ -50,12 +58,4 @@ class databaseManager:
         return self.conn.execute(self.get_all_messages_sql, (user_id, user_id)).fetchall()
 
     def get_latest_message(self, user_id):
-        return self.conn.execute(self.get_latest_message_sql, (user_id, user_id)).fetchall()
-
-    def set_online(self, user_id):
-        with self.conn:
-            self.conn.execute("UPDATE users_t SET is_online = 1 WHERE user_id = ?", (user_id,))
-
-    def set_offline(self, user_id):
-        with self.conn:
-            self.conn.execute("UPDATE users_t SET is_online = 0 WHERE user_id = ?", (user_id,))
+        return self.conn.execute(self.get_latest_message_sql, (user_id, user_id)).fetchone()
