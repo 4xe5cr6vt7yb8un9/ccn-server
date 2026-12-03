@@ -46,8 +46,7 @@ class requestHandler(socketserver.StreamRequestHandler):
         elif action == "message":
             self.send_message(data)
         elif action == "query_user":
-            # WIP
-            log("querying user")
+            self.query_user(data)
         else:
             log("action not recognized!")
             raise ValueError(f"Unknown action: '{action}'.")
