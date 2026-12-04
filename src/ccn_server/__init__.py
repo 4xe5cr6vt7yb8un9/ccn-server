@@ -1,4 +1,4 @@
-from server_manager import serverManager
+from .server_manager import serverManager
 
 
 def main():
