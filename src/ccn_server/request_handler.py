@@ -73,11 +73,11 @@ class requestHandler(socketserver.StreamRequestHandler):
         with clients_lock:
             clients_copy = clients.copy()
         clients_copy.pop(self.user_id)
-        status_packet = {"user_id": self.user_id, "is_online": 1}
+        status_packet = {"action": "user_status", "user_id": self.user_id, "is_online": 1}
 
         for client in clients_copy:
             with clients_copy[client].socket_lock:
-                client.wfile.write((json.dumps(status_packet) + "\n").encode())
+                clients_copy[client].wfile.write((json.dumps(status_packet) + "\n").encode())
 
     def offline(self):  # set self online and broadcast to all clients
         self.db_man.set_offline(self.user_id)
@@ -85,10 +85,10 @@ class requestHandler(socketserver.StreamRequestHandler):
             clients_copy = clients.copy()
         clients_copy.pop(self.user_id)
 
-        status_packet = {"user_id": self.user_id, "is_online": 0}
+        status_packet = {"action": "user_status", "user_id": self.user_id, "is_online": 0}
         for client in clients_copy:
             with clients_copy[client].socket_lock:
-                client.wfile.write((json.dumps(status_packet) + "\n").encode())
+                clients_copy[client].wfile.write((json.dumps(status_packet) + "\n").encode())
 
     def query_user(self, data):
         query_id = data.get("query_id")
@@ -130,14 +130,16 @@ class requestHandler(socketserver.StreamRequestHandler):
             except OSError:
                 logg("OS Error when sending messages.")
 
-    def history_sync(self):
+    def history_sync(self): # put all messages in a packet and send it
         all_messages = self.db_man.get_all_messages(self.user_id)
         if not all_messages:
             return
-        for message in all_messages:  # reply to user's socket with each message individually
-            # append each message into larger dict
-            # format dict with json dumps
-            # send one package with all messages
+        
+        response = {}
+        response["action"] = "history_sync"
+        response["messages"] = []
+        for row in all_messages:  
+            response["messages"].append(dict(row))
 
-            with self.socket_lock:
-                self.wfile.write((json.dumps(message) + "\n").encode())
+        with self.socket_lock:
+            self.wfile.write((json.dumps(response) + "\n").encode())
