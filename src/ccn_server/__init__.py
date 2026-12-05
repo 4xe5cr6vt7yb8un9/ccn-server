@@ -2,7 +2,7 @@ from .server_manager import serverManager
 
 
 def main():
-    HOST, PORT = "localhost", 9000
+    HOST, PORT = "0.0.0.0", 9000
 
     server = serverManager(HOST, PORT)
     server.start_server()

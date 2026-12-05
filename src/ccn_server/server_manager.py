@@ -19,7 +19,12 @@ class _ReusableThreadingTCPServer(socketserver.ThreadingTCPServer):
 class serverManager:
     """Initializes SQLite storage and manages the threaded TCP server lifecycle."""
 
-    def __init__(self, host: str, port: int, db_path: Path | str | None = None) -> None:
+    def __init__(
+        self,
+        host: str = "0.0.0.0",
+        port: int = 9000,
+        db_path: Path | str | None = None,
+    ) -> None:
         self.host = host
         self.port = port
 
